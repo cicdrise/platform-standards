@@ -1,0 +1,139 @@
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - environments/**
+      - modules/**
+
+variables:
+  TF_VERSION: "1.8.5"
+  TFLINT_VERSION: "v0.51.0"
+  TF_WORKING_DIR: "environments/dev"
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+  - stage: Validate
+    displayName: Format & Validate
+    jobs:
+      - job: fmt
+        displayName: Terraform fmt
+        steps:
+          - task: TerraformInstaller@1
+            inputs:
+              terraformVersion: $(TF_VERSION)
+          - script: terraform fmt -check -recursive
+            displayName: Check formatting
+
+      - job: validate
+        displayName: Terraform validate
+        steps:
+          - task: TerraformInstaller@1
+            inputs:
+              terraformVersion: $(TF_VERSION)
+          - script: |
+              terraform init -backend=false
+              terraform validate
+            workingDirectory: $(TF_WORKING_DIR)
+            displayName: Validate configuration
+
+  - stage: Lint
+    displayName: Lint & Security Scan
+    dependsOn: Validate
+    jobs:
+      - job: tflint
+        displayName: tflint
+        steps:
+          - script: |
+              curl -s https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
+              tflint --recursive
+            displayName: Run tflint
+
+      - job: checkov
+        displayName: Checkov Security Scan
+        steps:
+          - script: |
+              pip install checkov
+              checkov -d . --framework terraform --hard-fail-on HIGH,CRITICAL
+            displayName: Run Checkov
+
+  - stage: Plan
+    displayName: Terraform Plan
+    dependsOn: Lint
+    jobs:
+      - job: plan
+        displayName: Terraform Plan
+        steps:
+          - task: TerraformInstaller@1
+            inputs:
+              terraformVersion: $(TF_VERSION)
+
+          # Azure Workload Identity Federation — no static credentials
+          - task: AzureCLI@2
+            inputs:
+              azureSubscription: $(AZURE_SERVICE_CONNECTION)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: echo "Authenticated via Workload Identity Federation"
+
+          - script: |
+              terraform init \
+                -backend-config="resource_group_name=$(TF_STATE_RG)" \
+                -backend-config="storage_account_name=$(TF_STATE_STORAGE)" \
+                -backend-config="container_name=$(TF_STATE_CONTAINER)" \
+                -backend-config="key=$(TF_STATE_KEY)"
+            workingDirectory: $(TF_WORKING_DIR)
+            displayName: Terraform Init
+
+          - script: terraform plan -out=tfplan
+            workingDirectory: $(TF_WORKING_DIR)
+            displayName: Terraform Plan
+
+          - task: PublishPipelineArtifact@1
+            inputs:
+              targetPath: $(TF_WORKING_DIR)/tfplan
+              artifact: tfplan
+
+  - stage: Apply
+    displayName: Terraform Apply
+    dependsOn: Plan
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - deployment: apply
+        displayName: Terraform Apply
+        environment: prod  # Requires approval gate in Azure DevOps environment settings
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: TerraformInstaller@1
+                  inputs:
+                    terraformVersion: $(TF_VERSION)
+
+                - task: DownloadPipelineArtifact@2
+                  inputs:
+                    artifact: tfplan
+                    path: $(TF_WORKING_DIR)
+
+                - task: AzureCLI@2
+                  inputs:
+                    azureSubscription: $(AZURE_SERVICE_CONNECTION)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: echo "Authenticated via Workload Identity Federation"
+
+                - script: |
+                    terraform init \
+                      -backend-config="resource_group_name=$(TF_STATE_RG)" \
+                      -backend-config="storage_account_name=$(TF_STATE_STORAGE)" \
+                      -backend-config="container_name=$(TF_STATE_CONTAINER)" \
+                      -backend-config="key=$(TF_STATE_KEY)"
+                  workingDirectory: $(TF_WORKING_DIR)
+                  displayName: Terraform Init
+
+                - script: terraform apply tfplan
+                  workingDirectory: $(TF_WORKING_DIR)
+                  displayName: Terraform Apply
