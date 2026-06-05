@@ -455,7 +455,7 @@ NO platform-specific logic allowed in Dockerfile.
 
 ---
 
-# 12. DOCKER COMPOSE COMPATIBILITY
+# 12. DOCKER COMPOSE & SWARM COMPATIBILITY
 
 Every project MUST support:
 
@@ -464,6 +464,11 @@ Every project MUST support:
 - docker-compose.stage.yml
 - docker-compose.preprod.yml
 - docker-compose.prod.yml
+- docker-stack.local-dev.yml
+- docker-stack.dev.yml
+- docker-stack.stage.yml
+- docker-stack.preprod.yml
+- docker-stack.prod.yml
 
 Each environment MUST NOT change Dockerfile behavior.
 
@@ -601,16 +606,48 @@ version: '3.8'
 services:
   app:
     image: myapp:latest
+    env_file:
+      - .env
     environment:
-      - DATABASE_URL=${DATABASE_URL}
-      - API_KEY=${API_KEY}
       - LOG_LEVEL=${LOG_LEVEL}
     secrets:
       - db_password
+    ports:
+      - target: 8080
+        published: 8080
+        protocol: tcp
+        mode: ingress
+    deploy:
+      replicas: 1
+      resources:
+        limits:
+          cpus: '0.30'
+          memory: 200M
+        reservations:
+          cpus: '0.05'
+          memory: 128M
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+        failure_action: rollback
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 5
+    networks:
+      - app-overlay
+
 secrets:
   db_password:
     external: true
+
+networks:
+  app-overlay:
+    driver: overlay
 ```
+
+**Stack file naming must follow compose conventions:** `docker-stack.<environment>.yml`.
 
 ---
 

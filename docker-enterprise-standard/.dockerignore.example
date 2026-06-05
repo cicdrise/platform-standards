@@ -1,0 +1,90 @@
+# Docker build context ignores for common application types
+# Use this as a starting point for Node, Next.js, Python, PHP, Go, Java, and other apps.
+
+# Git
+.git
+.gitignore
+
+# Local environment files
+.env
+.env.*
+
+# Node.js / frontend build artifacts
+node_modules
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnp*
+.next
+out
+dist
+build
+.cache
+coverage
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.pytest_cache/
+venv/
+ENV/
+.env*
+pip-wheel-metadata/
+python-build/
+
+# PHP
+vendor/
+composer.lock
+composer.phar
+storage/
+bootstrap/cache/
+phpunit.xml*
+
+# Go
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+bin/
+obj/
+
+# IDE/editor
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp
+*.sw?
+*.tmp
+*.log
+*.DS_Store
+Thumbs.db
+
+# OS files
+.DS_Store
+Icon?
+desktop.ini
+
+# Docker-related
+.dockerignore
+
+# Optional: ignore compose and local deployment files if not needed in image build
+# docker-compose*.yml
+
+# Keep important build files in the context; do not ignore these unless absolutely required.
+# Dockerfile
+# package*.json
+# package-lock.json
+# yarn.lock
+# tsconfig.json
+# next.config.js
+# pyproject.toml
+# requirements.txt
+# composer.json
+# go.mod
+# go.sum

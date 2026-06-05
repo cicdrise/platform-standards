@@ -148,6 +148,11 @@ Production-ready Docker Compose files per environment:
 | `docker-compose.stage.yml` | Staging/QA environment |
 | `docker-compose.preprod.yml` | Pre-production testing |
 | `docker-compose.prod.yml` | Production single-host (or use Kubernetes/ECS) |
+| `docker-stack.local-dev.yml` | Docker Swarm local-dev stack |
+| `docker-stack.dev.yml` | Docker Swarm dev stack |
+| `docker-stack.stage.yml` | Docker Swarm staging stack |
+| `docker-stack.preprod.yml` | Docker Swarm preprod stack |
+| `docker-stack.prod.yml` | Docker Swarm production stack |
 | `.env.example` | Environment variable template |
 
 **Key Features:**
@@ -165,6 +170,9 @@ docker-compose -f docker-compose.local-dev.yml up
 cp compose/.env.example .env
 # Edit .env with your secrets
 docker-compose -f docker-compose.prod.yml up
+
+# Docker Swarm stack deploy
+docker stack deploy -c compose/docker-stack.prod.yml myapp
 ```
 
 ---
