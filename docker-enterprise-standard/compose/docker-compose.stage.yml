@@ -1,0 +1,75 @@
+# Staging Docker Compose
+# Binds to localhost only (127.0.0.1)
+# Follows docker-enterprise-standard
+# Usage: docker-compose -f docker-compose.stage.yml up
+
+version: '3.8'
+
+services:
+  app:
+    image: myapp:staging
+    container_name: myapp-staging
+    restart: always
+    environment:
+      ENVIRONMENT: staging
+      LOG_LEVEL: info
+      PORT: 8080
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+    ports:
+      - "127.0.0.1:8080:8080"  # Localhost only - NOT exposed to network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - staging
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 40s
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: myapp-postgres-staging
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    ports:
+      - "127.0.0.1:5432:5432"  # Localhost only
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER}"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - staging
+
+  redis:
+    image: redis:7-alpine
+    container_name: myapp-redis-staging
+    restart: always
+    ports:
+      - "127.0.0.1:6379:6379"  # Localhost only
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - staging
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  staging:
+    driver: bridge

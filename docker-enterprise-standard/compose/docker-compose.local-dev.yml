@@ -1,0 +1,76 @@
+# Local Development Docker Compose
+# Binds to localhost only (127.0.0.1)
+# Follows docker-enterprise-standard
+# Usage: docker-compose -f docker-compose.local-dev.yml up
+
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: myapp-local-dev
+    environment:
+      ENVIRONMENT: local-dev
+      LOG_LEVEL: debug
+      PORT: 8080
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/myapp_dev
+      REDIS_URL: redis://redis:6379/0
+      # Add application-specific environment variables here
+      # DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+      # API_KEY: ${API_KEY}
+    ports:
+      - "127.0.0.1:8080:8080"  # Localhost only - NOT exposed to network
+    volumes:
+      - .:/app                      # Mount source code
+      - /app/node_modules           # Prevent node_modules from being overwritten
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - local-dev
+    stdin_open: true
+    tty: true
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: myapp-postgres-dev
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: myapp_dev
+    ports:
+      - "127.0.0.1:5432:5432"  # Localhost only
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - local-dev
+
+  redis:
+    image: redis:7-alpine
+    container_name: myapp-redis-dev
+    ports:
+      - "127.0.0.1:6379:6379"  # Localhost only
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - local-dev
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  local-dev:
+    driver: bridge

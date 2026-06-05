@@ -1,0 +1,75 @@
+# Development Docker Compose
+# Binds to localhost only (127.0.0.1)
+# Follows docker-enterprise-standard
+# Usage: docker-compose -f docker-compose.dev.yml up
+
+version: '3.8'
+
+services:
+  app:
+    image: myapp:dev
+    container_name: myapp-dev
+    restart: on-failure
+    environment:
+      ENVIRONMENT: dev
+      LOG_LEVEL: info
+      PORT: 8080
+      DATABASE_URL: postgres://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@postgres:5432/${DB_NAME:-myapp_dev}
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "127.0.0.1:8080:8080"  # Localhost only - NOT exposed to network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - dev
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 40s
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: myapp-postgres-dev
+    restart: on-failure
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-myapp_dev}
+    ports:
+      - "127.0.0.1:5432:5432"  # Localhost only
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres}"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - dev
+
+  redis:
+    image: redis:7-alpine
+    container_name: myapp-redis-dev
+    restart: on-failure
+    ports:
+      - "127.0.0.1:6379:6379"  # Localhost only
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - dev
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  dev:
+    driver: bridge

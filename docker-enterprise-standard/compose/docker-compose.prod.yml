@@ -1,0 +1,73 @@
+# Production Docker Compose
+# Binds to localhost only (127.0.0.1) - Deploy behind reverse proxy/load balancer
+# Follows docker-enterprise-standard
+# Usage: docker-compose -f docker-compose.prod.yml up
+
+version: '3.8'
+
+services:
+  app:
+    image: myapp:latest
+    restart: always
+    environment:
+      ENVIRONMENT: production
+      LOG_LEVEL: warn
+      PORT: 8080
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      API_KEY: ${API_KEY}
+    ports:
+      - "127.0.0.1:8080:8080"  # Localhost only - Use nginx/ingress for public exposure
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - prod
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 40s
+
+  postgres:
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    ports:
+      - "127.0.0.1:5432:5432"  # Localhost only
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER}"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - prod
+
+  redis:
+    image: redis:7-alpine
+    restart: always
+    ports:
+      - "127.0.0.1:6379:6379"  # Localhost only
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - prod
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  prod:
+    driver: bridge

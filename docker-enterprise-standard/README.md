@@ -114,30 +114,58 @@ Ready-to-use project templates for:
 
 | Language | Includes |
 |---|---|
-| Node.js | Dockerfile, `.dockerignore`, entrypoint, healthcheck |
-| Python | Dockerfile, entrypoint |
-| Go | Dockerfile, entrypoint |
-| Java | Dockerfile, entrypoint |
-| .NET | Dockerfile, entrypoint |
-| PHP | Dockerfile, entrypoint |
+| Node.js | Dockerfile, entrypoint.sh, healthcheck.sh |
+| Python | Dockerfile, entrypoint.sh, healthcheck.sh |
+| Go | Dockerfile, distroless-optimized |
+| PHP | Dockerfile, entrypoint.sh, healthcheck.sh |
 
-> Developers **SHOULD** start from here for every new project.
+Each template includes:
+- Multi-stage build (optimized image size & security)
+- Non-root user (`ruladmin`, UID 1000)
+- Health check implementation
+- Environment variable validation
+- Proper entrypoint handling
+
+**Usage:**
+```bash
+# Copy template for your project
+cp -r templates/nodejs my-project
+cd my-project
+docker build -t myapp:latest .
+docker run -e ENVIRONMENT=dev myapp:latest
+```
 
 ---
 
 ### 7. `compose/`
 
-Standard Docker Compose files per environment:
+Production-ready Docker Compose files per environment:
 
-| File | Environment |
+| File | Purpose |
 |---|---|
-| `docker-compose.local-dev.yml` | Local development |
-| `docker-compose.dev.yml` | Development |
-| `docker-compose.stage.yml` | Staging |
-| `docker-compose.preprod.yml` | Pre-production |
-| `docker-compose.prod.yml` | Production |
+| `docker-compose.local-dev.yml` | Local development with hot-reload |
+| `docker-compose.dev.yml` | Development environment |
+| `docker-compose.stage.yml` | Staging/QA environment |
+| `docker-compose.preprod.yml` | Pre-production testing |
+| `docker-compose.prod.yml` | Production single-host (or use Kubernetes/ECS) |
+| `.env.example` | Environment variable template |
 
-Ensures consistent setup, zero config drift, and reproducible deployments.
+**Key Features:**
+- All ports bound to `127.0.0.1` (localhost only - NOT publicly exposed)
+- Environment variables passed at runtime (not baked into image)
+- Proper health checks for all services
+- Support for secrets via environment variables or .env file
+
+**Usage:**
+```bash
+# Local development
+docker-compose -f docker-compose.local-dev.yml up
+
+# Production with environment file
+cp compose/.env.example .env
+# Edit .env with your secrets
+docker-compose -f docker-compose.prod.yml up
+```
 
 ---
 
@@ -191,6 +219,93 @@ hadolint Dockerfile
 
 # Security scan
 trivy image my-app
+```
+
+---
+
+## ⚙️ Environment Configuration Strategy
+
+### The Problem
+Traditional Docker images hardcode environment-specific configuration:
+- Database URLs set at build time
+- API keys baked into layers
+- Image must be rebuilt for each environment
+
+### The Solution
+**Configuration at Runtime, Not Build Time**
+
+```dockerfile
+# ❌ WRONG - Build-time config
+FROM alpine
+ENV DATABASE_URL=postgres://prod-db:5432/db  # Baked in!
+ENV API_KEY=secret123                         # Exposed!
+
+# ✅ CORRECT - Runtime config
+FROM alpine
+# No secrets here - passed at runtime
+```
+
+### One Image, Many Platforms
+
+The same image works everywhere:
+
+| Platform | How it Gets Config |
+|---|---|
+| **Docker Compose** | `.env` file or `environment:` section |
+| **Kubernetes** | Secrets & ConfigMaps |
+| **AWS ECS** | Secrets Manager or Parameter Store |
+| **Azure App Service** | Key Vault references |
+| **Docker Swarm** | Secret objects |
+
+### Example: Deploy Same Image
+
+```bash
+# Local development
+docker run -e ENVIRONMENT=dev -e LOG_LEVEL=debug my-app
+
+# Docker Compose (reads from .env)
+docker-compose up
+
+# Kubernetes (reads from secrets)
+kubectl apply -f deployment.yaml
+
+# ECS (reads from Secrets Manager)
+# Deploy image - ECS injects secrets
+
+# Azure App Service
+# Deploy image - App Service injects Key Vault refs
+```
+
+**No image rebuilding needed - configuration is external.**
+
+---
+
+## 🔌 Port Mapping Rules
+
+### Local Development - Localhost Only
+
+```yaml
+# docker-compose.local-dev.yml
+ports:
+  - "127.0.0.1:8080:8080"   # ✅ Correct - localhost only
+  - "127.0.0.1:5432:5432"   # ✅ Correct
+```
+
+### Wrong - Exposed to Network
+
+```yaml
+ports:
+  - "8080:8080"             # ❌ Wrong - opens to 0.0.0.0
+  - "0.0.0.0:5432:5432"     # ❌ Wrong - explicitly exposed
+```
+
+### Production - Behind Ingress/Load Balancer
+
+```yaml
+# docker-compose.prod.yml
+ports:
+  - "127.0.0.1:8080:8080"   # ✅ Localhost only
+  # Use nginx/ingress to expose publicly
 ```
 
 ---
